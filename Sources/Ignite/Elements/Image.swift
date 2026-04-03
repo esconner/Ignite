@@ -161,13 +161,13 @@ public struct Image: InlineElement, LazyLoadable {
 private extension Image {
     /// Checks if a filename contains a pixel density descriptor (e.g., "@2x").
     func isDensityVariant(_ name: String) -> Bool {
-        let densityPattern = /.*@\d+x.*/
+        let densityPattern = #/.*@\d+x.*/#
         return name.contains(densityPattern)
     }
 
     /// Extracts the pixel density descriptor from a filename (e.g., "2x" from "image@2x.jpg").
     func getDensityDescriptor(_ name: String) -> String? {
-        let densityPattern = /@(\d+)x/
+        let densityPattern = #/@(\d+)x/#
         guard let match = name.firstMatch(of: densityPattern) else { return nil }
         return "\(match.output.1)x"
     }
