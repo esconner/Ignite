@@ -10,3 +10,7 @@ DerivedData/
 .swiftpm/xcode/package.xcworkspace/contents.xcworkspacedata
 .netrc
 .docc-build/
+
+# Local agent/workspace files
+AGENTS.md
+IgniteOverview.md
