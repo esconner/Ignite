@@ -40,6 +40,5 @@ let package = Package(
         .testTarget(
             name: "IgniteTesting",
             dependencies: ["Ignite"])
-    ],
-    swiftLanguageModes: [.v5]
+    ]
 )
