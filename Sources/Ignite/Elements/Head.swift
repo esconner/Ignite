@@ -88,7 +88,7 @@ public struct Head: MarkupElement {
 
         MetaTag.generator
 
-        Title(environment.page.title)
+        Title(environment.page.plainTextTitle ?? environment.page.title)
 
         if site.useDefaultBootstrapURLs == .localBootstrap {
             MetaLink.standardCSS
@@ -113,6 +113,10 @@ public struct Head: MarkupElement {
 
         if let favicon = site.favicon {
             MetaLink(href: favicon, rel: .icon)
+        }
+
+        if let feedConfig = site.feedConfiguration {
+            MetaLink.feedDiscoveryLinks(for: feedConfig)
         }
 
         if site.allThemes.count > 1, let themeSwitchingScript {

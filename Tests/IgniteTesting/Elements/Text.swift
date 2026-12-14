@@ -5,28 +5,29 @@
 // See LICENSE for license information.
 //
 
+import SwiftSoup
 import Testing
 
 @testable import Ignite
 
 /// Tests for the `Text` element.
 @Suite("Text Tests")
-@MainActor class TextTests: IgniteTestSuite {
-    @Test("Simple String")
+class TextTests: IgniteTestSuite {
+    @Test("Simple String", .publishingContext())
     func simpleString() async throws {
         let element = Text("Hello")
         let output = element.markupString()
         #expect(output == "<p>Hello</p>")
     }
 
-    @Test("Builder with Simple String")
-    @MainActor func test_simpleBuilderString() async throws {
+    @Test("Builder with Simple String", .publishingContext())
+    func test_simpleBuilderString() async throws {
         let element = Text { "Hello" }
         let output = element.markupString()
         #expect(output == "<p>Hello</p>")
     }
 
-    @Test("Builder with Complex String")
+    @Test("Builder with Complex String", .publishingContext())
     func complexBuilderString() {
         let element = Text {
             "Hello, "
@@ -50,7 +51,7 @@ import Testing
         """)
     }
 
-    @Test("Custom Font", arguments: Font.Style.allCases)
+    @Test("Custom Font", .publishingContext(), arguments: Font.Style.allCases)
     func customFont(font: Font.Style) async throws {
         let element = Text("Hello").font(font)
         let output = element.markupString()
@@ -63,7 +64,7 @@ import Testing
         }
     }
 
-    @Test("Markdown")
+    @Test("Markdown", .publishingContext())
     func markdown() async throws {
         let element = Text(markdown: "*i*, **b**, and ***b&i***")
         let output = element.markupString()
@@ -71,14 +72,15 @@ import Testing
         #expect(output == """
         <p><em>i</em>, <strong>b</strong>, and <em><strong>b&amp;i</strong></em></p>
         """)
+        #expect(try SwiftSoup.parseBodyFragment(output).text() == "i, b, and b&i")
     }
-        
+
     @Test("Markdown rendering forms correct paragraphs and respects blank lines")
     func markdownRenderingFormsParagraphsRespectingBlankLines() async throws {
         let element = Text(markdown: """
         ## Heading 1
         Text 1
-        
+
         Text 2
         ## Heading 2
         Text 3
@@ -87,7 +89,17 @@ import Testing
         Text 5
         """)
         let output = element.markupString()
-        #expect(output == "<div><h2>Heading 1</h2><p>Text 1</p><p>Text 2</p><h2>Heading 2</h2><p>Text 3 Text 4</p><h2>Heading 3</h2><p>Text 5</p></div>")
+        #expect(output == """
+        <div>\
+        <h2>Heading 1</h2>\
+        <p>Text 1</p>\
+        <p>Text 2</p>\
+        <h2>Heading 2</h2>\
+        <p>Text 3 Text 4</p>\
+        <h2>Heading 3</h2>\
+        <p>Text 5</p>\
+        </div>
+        """)
     }
 
     @Test("Markdown rendering preserves block structure")
@@ -116,7 +128,7 @@ import Testing
         #expect(output == "<div><h2>Heading 1</h2><p>Body text 1</p><h2>Heading 2</h2><p>Body text 2</p></div>")
     }
 
-    @Test("Strikethrough")
+    @Test("Strikethrough", .publishingContext())
     func strikethrough() async throws {
         // Given
         let element = Text {

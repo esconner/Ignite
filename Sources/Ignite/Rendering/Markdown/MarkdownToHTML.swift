@@ -7,7 +7,6 @@
 
 import Foundation
 import Markdown
-import SwiftSoup
 
 /// A simple Markdown to HTML parser powered by Apple's swift-markdown.
 public struct MarkdownToHTML: ArticleRenderer, MarkupVisitor {
@@ -20,6 +19,16 @@ public struct MarkdownToHTML: ArticleRenderer, MarkupVisitor {
     /// The body text of this file, which includes its title by default.
     public var body = ""
 
+    // Preserve plain feed text before HTML escaping obscures the original characters.
+    var feedTitle = ""
+    var feedDescription = ""
+
+    // swift-markdown does not expose list tightness, so retain lines for blank-line boundaries.
+    private let sourceLines: [Substring]
+
+    // Classify each list once during traversal, restoring its parent after a nested list.
+    private var activeList: (list: any ListItemContainer, isTight: Bool)?
+
     /// Whether to remove the Markdown title from its body. This only applies
     /// to the first heading.
     public var removeTitleFromBody: Bool
@@ -31,13 +40,11 @@ public struct MarkdownToHTML: ArticleRenderer, MarkupVisitor {
     ///   from the final `body` property.
     public init(markdown: String, removeTitleFromBody: Bool) {
         self.removeTitleFromBody = removeTitleFromBody
+        sourceLines = markdown.split(omittingEmptySubsequences: false) {
+            $0 == "\n" || $0 == "\r" || $0 == "\r\n"
+        }
         let document = Markdown.Document(parsing: markdown)
         body = visit(document)
-    }
-
-    /// Escapes plain text so rendered Markdown always produces valid HTML.
-    private func escapedHTML(_ text: String) -> String {
-        return Entities.escape(text)
     }
 
     /// Visit some markup when no other handler is suitable.
@@ -72,7 +79,10 @@ public struct MarkdownToHTML: ArticleRenderer, MarkupVisitor {
     /// - Returns: A HTML <pre> element with <code> inside, marked with
     /// CSS to remember which language was used.
     public func visitCodeBlock(_ codeBlock: Markdown.CodeBlock) -> String {
-        let code = escapedHTML(codeBlock.code)
+        let code = codeBlock.code
+            .replacing("&", with: "&amp;")
+            .replacing("<", with: "&lt;")
+            .replacing(">", with: "&gt;")
 
         if let language = codeBlock.language {
             return #"<pre><code class="language-\#(language.lowercased())">\#(code)</code></pre>"#
@@ -123,6 +133,7 @@ public struct MarkdownToHTML: ArticleRenderer, MarkupVisitor {
         // If we don't already have a document title, use this as the document's title.
         if title.isEmpty {
             title = headingContent
+            feedTitle = feedText(for: heading)
 
             // If we're stripping the title from the rendered body, send back nothing here.
             if removeTitleFromBody {
@@ -146,8 +157,9 @@ public struct MarkdownToHTML: ArticleRenderer, MarkupVisitor {
     /// appends Bootstrap's `img-fluid` CSS class so that images resize.
     public func visitImage(_ image: Markdown.Image) -> String {
         if let source = image.source {
-            let title = image.plainText
-            return #"<img src="\#(source)" alt="\#(title)" class="img-fluid">"#
+            // Markdown has already decoded entities, so escape both values before writing HTML attributes.
+            let title = image.plainText.escapedForXML()
+            return #"<img src="\#(source.escapedForXML())" alt="\#(title)" class="img-fluid">"#
         } else {
             return ""
         }
@@ -157,7 +169,12 @@ public struct MarkdownToHTML: ArticleRenderer, MarkupVisitor {
     /// - Parameter inlineCode: The inline code markup to process.
     /// - Returns: A HTML <code> tag containing the code.
     mutating public func visitInlineCode(_ inlineCode: Markdown.InlineCode) -> String {
-        "<code>\(escapedHTML(inlineCode.code))</code>"
+        let code = inlineCode.code
+            .replacing("&", with: "&amp;")
+            .replacing("<", with: "&lt;")
+            .replacing(">", with: "&gt;")
+
+        return "<code>\(code)</code>"
     }
 
     /// Processes a chunk of inline HTML markup.
@@ -171,7 +188,7 @@ public struct MarkdownToHTML: ArticleRenderer, MarkupVisitor {
     /// - Parameter link: The link markup to process.
     /// - Returns: Returns a HTML <a> tag with the correct location and content.
     mutating public func visitLink(_ link: Markdown.Link) -> String {
-        var result = #"<a href="\#(link.destination ?? "#")">"#
+        var result = #"<a href="\#((link.destination ?? "#").escapedForXML())">"#
 
         for child in link.children {
             result += visit(child)
@@ -195,11 +212,16 @@ public struct MarkdownToHTML: ArticleRenderer, MarkupVisitor {
         return result
     }
 
-    /// Processes unordered list markup.
-    /// - Parameter orderedList: The unordered list markup to process.
+    /// Processes ordered list markup.
+    /// - Parameter orderedList: The ordered list markup to process.
     /// - Returns: A HTML <ol> element with the correct contents.
     mutating public func visitOrderedList(_ orderedList: Markdown.OrderedList) -> String {
-        var result = "<ol>"
+        let previousList = activeList
+        activeList = (orderedList, orderedList.isTight(sourceLines: sourceLines))
+        defer { activeList = previousList }
+
+        // The first marker sets the start; omit the default to preserve ordinary list markup.
+        var result = orderedList.startIndex == 1 ? "<ol>" : "<ol start=\"\(orderedList.startIndex)\">"
 
         for listItem in orderedList.listItems {
             result += visit(listItem)
@@ -211,14 +233,23 @@ public struct MarkdownToHTML: ArticleRenderer, MarkupVisitor {
 
     /// Processes a paragraph of text.
     /// - Parameter paragraph: The paragraph markup to process.
-    /// - Returns: If we're inside a list this sends back the paragraph's
-    /// contents. Otherwise, it wraps the contents in a HTML <p> element.
+    /// - Returns: Direct paragraphs in tight list items omit their container.
+    /// Other paragraphs retain their HTML <p> element.
     /// The first paragraph in the document is used for the document description.
     mutating public func visitParagraph(_ paragraph: Markdown.Paragraph) -> String {
         var result = ""
         var paragraphContents = ""
+        let needsContainer: Bool
+        if let item = paragraph.parent as? Markdown.ListItem,
+           let list = item.parent as? any ListItemContainer,
+           let activeList, activeList.list.isIdentical(to: list) {
+            needsContainer = !activeList.isTight
+        } else {
+            // Public paragraph visits can also occur outside a whole-list traversal.
+            needsContainer = !paragraph.isInTightList(sourceLines: sourceLines)
+        }
 
-        if paragraph.isInsideList == false {
+        if needsContainer {
             result += "<p>"
         }
 
@@ -230,9 +261,10 @@ public struct MarkdownToHTML: ArticleRenderer, MarkupVisitor {
 
         if description.isEmpty {
             description = paragraphContents
+            feedDescription = feedText(for: paragraph)
         }
 
-        if paragraph.isInsideList == false {
+        if needsContainer {
             result += "</p>"
         }
 
@@ -328,9 +360,13 @@ public struct MarkdownToHTML: ArticleRenderer, MarkupVisitor {
 
     /// Processes plain text markup.
     /// - Parameter text: The plain text markup to process.
-    /// - Returns: The same text that was read as input.
+    /// - Returns: The parsed text escaped for HTML content.
     mutating public func visitText(_ text: Markdown.Text) -> String {
-        escapedHTML(text.plainText)
+        // The parser has decoded Markdown escapes and entities. Raw HTML uses its own visitors.
+        text.plainText
+            .replacing("&", with: "&amp;")
+            .replacing("<", with: "&lt;")
+            .replacing(">", with: "&gt;")
     }
 
     /// Process thematic break markup. This is written as --- in Markdown.
@@ -340,10 +376,14 @@ public struct MarkdownToHTML: ArticleRenderer, MarkupVisitor {
         "<hr />"
     }
 
-    /// Processes ordered list markup.
+    /// Processes unordered list markup.
     /// - Parameter unorderedList: The unordered list markup to process.
     /// - Returns: A HTML <ul> element with the correct contents.
     public mutating func visitUnorderedList(_ unorderedList: Markdown.UnorderedList) -> String {
+        let previousList = activeList
+        activeList = (unorderedList, unorderedList.isTight(sourceLines: sourceLines))
+        defer { activeList = previousList }
+
         var result = "<ul>"
 
         for listItem in unorderedList.listItems {
@@ -353,4 +393,5 @@ public struct MarkdownToHTML: ArticleRenderer, MarkupVisitor {
         result += "</ul>"
         return result
     }
+
 }

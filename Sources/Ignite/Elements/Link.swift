@@ -244,7 +244,7 @@ public struct Link: InlineElement, NavigationItem, DropdownItem {
         linkAttributes.append(dataAttributes: .init(name: "encoded-url", value: encodedUrl))
         linkAttributes.append(customAttributes: .init(name: "href", value: "#"))
 
-        return Markup("a\(linkAttributes)>\(displayContent)</a>")
+        return Markup("<a\(linkAttributes)>\(displayContent)</a>")
     }
 
     /// Renders a standard link with the provided URL and content.
@@ -257,7 +257,7 @@ public struct Link: InlineElement, NavigationItem, DropdownItem {
             return Markup()
         }
 
-        let path = publishingContext.path(for: url)
+        let path = publishingContext.linkPath(for: url)
         linkAttributes.append(customAttributes: .init(name: "href", value: path))
         let contentHTML = content.markupString()
         return Markup("<a\(linkAttributes)>\(contentHTML)</a>")

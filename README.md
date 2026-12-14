@@ -17,9 +17,17 @@ Ignite doesn't try to convert SwiftUI code to HTML, or simply map HTML tags to S
 
 ## Getting started
 
-The easiest way to get started is to use the Ignite command-line tool included with this package:
+The easiest way to get started is to use the Ignite command-line tool included with this package.
 
-1. Run `git clone https://github.com/twostraws/Ignite` to clone this repository to your computer.
+If you use [Homebrew](https://brew.sh), you can install it like this:
+
+```shell
+brew install ignite-swift/ignite/ignite-swift
+```
+
+Alternatively, you can build and install it from source:
+
+1. Run `git clone https://github.com/ignite-swift/Ignite` to clone this repository to your computer.
 2. Change into the new directory, e.g. `cd Ignite`.
 3. Now run `make` to build the Ignite command-line tool.
 4. Then run `make install` to install the Ignite command-line tool to `/usr/local/bin`.
@@ -283,6 +291,7 @@ That will launch a local web server you should use to preview your site, and als
 | [Tomo Codes](https://tomo.codes) | [GitHub](https://github.com/TomaszLizer/TomoCodes) |
 | [Ryan Token](https://www.ryantoken.com) | [GitHub](https://github.com/r-token/ryantoken.com-v4-ignite) |
 | [Codaglot](https://codaglot.skjorn.name) | [GitHub](https://github.com/skjorn/codaglot-showcase) |
+| [tim.dev](https://tim.dev) | [GitHub](https://github.com/timoliver/tim.dev) |
 
 
 ## Contributing

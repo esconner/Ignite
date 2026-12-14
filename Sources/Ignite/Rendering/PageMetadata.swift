@@ -14,11 +14,14 @@ public struct PageMetadata: Sendable {
     private(set) public var description: String
     private(set) public var url: URL
     private(set) public var image: URL?
+
+    // Markdown article titles also retain an HTML form for existing metadata consumers.
+    var plainTextTitle: String?
 }
 
 extension PageMetadata {
     /// Creates an empty page for use as a default value
-    @MainActor static let empty = PageMetadata(
+    static let empty = PageMetadata(
         title: "",
         description: "",
         url: URL(string: "about:blank")!
